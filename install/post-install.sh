@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+#
+# Arch Linux install — STAGE 3 (run AFTER first reboot, as your normal user).
+#
+# Bootstraps the AUR helper (paru), installs AUR-only packages (Hack Nerd Font),
+# sets up the Rust toolchain, enables the per-user audio stack, and deploys the
+# dotfiles from this repo's config/ folder.
+#
+set -euo pipefail
+
+log() { printf '\n\033[1;32m==>\033[0m %s\n' "$*"; }
+die() { printf '\n\033[1;31m==>\033[0m %s\n' "$*" >&2; exit 1; }
+
+[[ $EUID -ne 0 ]] || die "Run as your normal user, NOT root."
+REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+
+# --- Network check ----------------------------------------------------------
+# This stage fetches paru, AUR packages, and the Rust toolchain — it needs
+# internet. After a fresh install you must connect first (e.g. `nmtui`).
+ping -c1 -W3 archlinux.org &>/dev/null || \
+  die "No network. Connect first: run 'nmtui' (or 'nmcli device wifi connect ...'), then re-run."
+
+# --- XDG user directories ---------------------------------------------------
+log "Creating XDG user directories (~/Downloads, ~/Documents, ...)"
+xdg-user-dirs-update
+
+# --- Rust toolchain ---------------------------------------------------------
+# The `rustup` package ships `cargo`/`rustc` as proxies that refuse to run until a
+# default toolchain is set ("rustup could not choose a version to run"). We set it
+# here so the dev toolchain works and any future Rust AUR build won't fail. (paru
+# itself is installed as a precompiled binary below, so it needs no Rust build.)
+log "Setting up Rust (stable) via rustup"
+rustup toolchain install stable
+rustup default stable
+
+# --- AUR helper: paru --------------------------------------------------------
+# Use `paru-bin` (a precompiled binary), NOT `paru` (built from source). On this
+# low-RAM machine, compiling paru's Rust is slow and OOM-prone, and worse, makepkg
+# builds in /tmp — a RAM-backed tmpfs (~half of RAM) that the build overflows
+# ("No space left on device"). paru-bin just unpacks a prebuilt binary instead.
+# We also build under $HOME (real disk), not the tmpfs default, to be safe.
+if ! command -v paru &>/dev/null; then
+  log "Bootstrapping paru (via paru-bin, no compile)"
+  tmp="$(mktemp -d -p "$HOME")"
+  git clone https://aur.archlinux.org/paru-bin.git "$tmp/paru-bin"
+  ( cd "$tmp/paru-bin" && makepkg -si --noconfirm )
+  rm -rf "$tmp"
+fi
+
+# --- AUR packages ------------------------------------------------------------
+# ttf-hack-nerd: Hack Nerd Font (patched, glyphs for Yambar/Foot); plain ttf-hack
+# from the official repos was installed earlier as a fallback.
+log "Installing AUR packages"
+paru -S --needed --noconfirm ttf-hack-nerd
+
+# --- yambar (AUR, patched build) --------------------------------------------
+# yambar is AUR-only and builds from source. Its current source trips
+# -Werror=discarded-qualifiers against Arch's GCC/libs, and yambar compiles with
+# warnings-as-errors, so the build aborts. We rebuild it with `-Dwerror=false`
+# injected into the meson setup (demoting that back to a warning) while still
+# producing a proper pacman-tracked package. Revisit if upstream fixes it.
+if ! command -v yambar &>/dev/null; then
+  log "Building yambar (AUR, warnings-as-errors disabled)"
+  yb="$(mktemp -d -p "$HOME")"
+  git clone https://aur.archlinux.org/yambar.git "$yb/yambar"
+  sed -i -E 's/\b(arch-meson|meson setup)\b/\1 -Dwerror=false/' "$yb/yambar/PKGBUILD"
+  ( cd "$yb/yambar" && makepkg -si --noconfirm )
+  rm -rf "$yb"
+fi
+
+# --- Per-user audio (PipeWire) ----------------------------------------------
+log "Enabling PipeWire for this user"
+systemctl --user enable --now pipewire.service wireplumber.service pipewire-pulse.service
+
+# --- Dotfiles ----------------------------------------------------------------
+# Symlink configs from this repo into ~/.config so the repo stays the source of
+# truth (edits in ~/.config flow straight back to git).
+log "Deploying dotfiles from $REPO_DIR/config"
+if [[ -d "$REPO_DIR/config" ]]; then
+  mkdir -p "$HOME/.config"
+  for dir in "$REPO_DIR"/config/*/; do
+    name="$(basename "$dir")"
+    target="$HOME/.config/$name"
+    [[ -e "$target" && ! -L "$target" ]] && mv "$target" "$target.bak"
+    ln -sfn "${dir%/}" "$target"
+  done
+else
+  log "No config/ folder yet — skipping dotfile deploy (populate it later)."
+fi
+
+# --- Wallpaper ---------------------------------------------------------------
+# Copy the bundled wallpaper (exported from the old i3 system, 1366x768 = native)
+# into ~/Pictures. The Sway config (deferred) will point swaybg at this path.
+if [[ -f "$REPO_DIR/install/assets/wallpaper.png" ]]; then
+  log "Installing wallpaper to ~/Pictures/wallpaper.png"
+  mkdir -p "$HOME/Pictures"
+  cp "$REPO_DIR/install/assets/wallpaper.png" "$HOME/Pictures/wallpaper.png"
+fi
+
+# Neovim runs on built-in defaults for now. kickstart.nvim is the intended setup
+# (see README) but is deferred along with the other configs.
+
+log "Stage 3 complete. Log out/in (or reboot) to start Sway via greetd."

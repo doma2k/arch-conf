@@ -1,0 +1,13 @@
+# Arch ISO + partial/torrent downloads (large, not source)
+*.iso
+*.iso.*
+*.part
+*.torrent
+
+# VM test artifacts (virtual disk, UEFI NVRAM copy)
+install/vm-test/
+
+# Editor / OS cruft
+*.swp
+*~
+.DS_Store
