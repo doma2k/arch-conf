@@ -211,8 +211,9 @@ def install_phase(iso, code, label, kernel, initrd):
         vm.expect(["New password:"], 30);             vm.send(PASS)
         vm.expect(["Retype new password:"], 30);      vm.send(PASS)
 
-        # install.sh's final "Done. Now: umount -R /mnt && reboot"
-        vm.expect([r"umount -R /mnt"], 300)
+        # chroot installs the full package layer here (firefox/rust/base-devel —
+        # a big download), then install.sh prints "Done. Now: umount -R /mnt".
+        vm.expect([r"umount -R /mnt"], 1800)
         vm.ready(60)                                   # resync to a shell
 
         # TEST-ONLY: make the installed system talk on serial so we can see login.
@@ -229,8 +230,9 @@ def verify_phase(code):
     args = base_qemu(code)   # firmware boots the ESP via the NVRAM entry
     with open(SERIAL_LOG, "a") as logf:
         vm = VM(args, logf)
-        # Success = the installed system reaches its own login prompt.
-        vm.expect([f"{HOST} login:"], 180)
+        # Success = the installed system reaches a login. greetd takes vt1, but
+        # console=ttyS0 still spawns serial-getty -> "<host> login:" on serial.
+        vm.expect([f"{HOST} login:"], 240)
         vm.kill()
     print(f"[autotest] phase 2 OK — '{HOST} login:' reached. Installed system boots.")
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 #
-# v2 — STAGE 2: configure the minimal system (runs inside arch-chroot).
-# Goal: a bootable system that reaches a console login. No LUKS, no packages.
+# v2 — STAGE 2: configure the system (runs inside arch-chroot).
+# Base config + the official-repo package layer (Sway desktop, audio, dev tools)
+# matching README's tool tree. AUR bits + dotfiles come later in post-install.sh.
+# No LUKS by design.
 #
 set -euo pipefail
 
@@ -36,6 +38,55 @@ visudo -cf /etc/sudoers.d/10-wheel   # validate; aborts on syntax error
 # `set -e` would abort the install mid-config and leave a half-built system.
 echo "Set ROOT password:";      until passwd; do echo "  try again"; done
 echo "Set $USERNAME password:"; until passwd "$USERNAME"; do echo "  try again"; done
+
+# Repo lives in the user's home so they can run post-install.sh after reboot.
+cp -r /root/v2 "/home/$USERNAME/arch-conf-v2" 2>/dev/null || true
+chown -R "$USERNAME:$USERNAME" "/home/$USERNAME/arch-conf-v2" 2>/dev/null || true
+
+# --- Packages (official repos) ----------------------------------------------
+# Mirrors README's tool tree. AUR-only bits (Hack Nerd Font, yambar) come later.
+log "Installing packages from official repos"
+pacman -S --noconfirm --needed \
+  `# Graphics (Intel HD 4000 / Ivy Bridge) + base utils` \
+  mesa libva-intel-driver man-pages man-db xdg-user-dirs efibootmgr \
+  `# Dev base needed for paru/AUR builds in post-install` \
+  git base-devel \
+  `# zram swap (low-RAM machine)` \
+  zram-generator \
+  `# Wayland / Sway desktop (yambar is AUR-only — post-install)` \
+  sway swaybg swaylock swayidle foot fuzzel mako \
+  `# Login` \
+  greetd greetd-tuigreet \
+  `# Audio (PipeWire)` \
+  pipewire wireplumber pipewire-pulse pipewire-alsa \
+  `# Bluetooth` \
+  bluez bluez-utils \
+  `# Security: firewall + CVE checks + VPN` \
+  ufw arch-audit wireguard-tools \
+  `# Fonts (plain Hack now; Nerd-patched via AUR in post-install)` \
+  ttf-hack noto-fonts noto-fonts-emoji \
+  `# Screenshots / clipboard` \
+  grim slurp wl-clipboard \
+  `# Power / thermal (AC-only: brightness + Intel thermal + sensors)` \
+  brightnessctl thermald lm_sensors \
+  `# Files + glue (polkit lets sway escalate for session/privilege)` \
+  pcmanfm gvfs polkit lxqt-policykit xdg-desktop-portal xdg-desktop-portal-wlr \
+  `# Everyday apps` \
+  firefox zathura zathura-pdf-mupdf imv mpv unzip zip p7zip \
+  `# Terminal / editor` \
+  tmux neovim \
+  `# Dev toolchain (Rust + C++)` \
+  rustup rust-analyzer clang cmake gdb \
+  `# CLI quality-of-life` \
+  ripgrep fd fzf bat eza jq curl wget btop openssh
+
+# --- zram (swap in RAM — suits a low-RAM machine) ---------------------------
+log "Configuring zram swap"
+cat > /etc/systemd/zram-generator.conf <<'EOF'
+[zram0]
+zram-size = ram / 2
+compression-algorithm = zstd
+EOF
 
 # --- initramfs (default hooks — NO encrypt in v2) ---------------------------
 log "mkinitcpio"
@@ -88,8 +139,34 @@ for f in /boot/EFI/BOOT/BOOTX64.EFI /boot/loader/entries/arch.conf \
 done
 log "Bootloader verified."
 
-# --- Network ----------------------------------------------------------------
-log "Enable NetworkManager"
+# --- Services ---------------------------------------------------------------
+log "Enabling services"
 systemctl enable NetworkManager.service
+systemctl enable bluetooth.service
+systemctl enable thermald.service
+systemctl enable greetd.service
+systemctl enable ufw.service
+systemctl enable systemd-timesyncd.service   # keep clock synced (TLS/git/portals)
+systemctl enable fstrim.timer                 # periodic SSD TRIM
 
-log "v2 chroot done — exit, umount, reboot. Expect a login prompt."
+# Firewall: default-deny incoming. We only WRITE the policy here (no `ufw enable`,
+# which loads rules into the live kernel and fails in a chroot); ufw.service
+# applies it on first boot.
+log "Configuring ufw default policy (deny incoming)"
+ufw default deny incoming
+ufw default allow outgoing
+# PipeWire/WirePlumber are socket-activated per-user (enabled in post-install).
+
+# --- greetd: launch Sway via tuigreet ---------------------------------------
+log "Configuring greetd to start Sway"
+install -d /etc/greetd
+cat > /etc/greetd/config.toml <<EOF
+[terminal]
+vt = 1
+
+[default_session]
+command = "tuigreet --time --remember --cmd sway"
+user = "greeter"
+EOF
+
+log "v2 chroot done — exit, umount, reboot. Expect the tuigreet login (Sway)."
