@@ -1,0 +1,52 @@
+# yambar status bar — deployed by post-install.sh as ~/.config/yambar/config.yml.
+# Lean: workspaces (left), clock (center), cpu + mem (right). Add network/volume/
+# temperature later once the wifi interface name is known on the real machine.
+
+bar:
+  location: top
+  height: 24
+  background: 1d1f21ff
+  font: Hack Nerd Font:size=10
+  foreground: c5c8c6ff
+  left-spacing: 8
+  right-spacing: 12
+
+  left:
+    - i3:                       # sway speaks the i3 IPC, so this drives sway too
+        sort: ascending
+        content:
+          map:
+            default:
+              string: {text: "{name}", margin: 8}
+            conditions:
+              state == focused:
+                string:
+                  text: "{name}"
+                  margin: 8
+                  foreground: 1d1f21ff
+                  deco: {background: {color: 81a2beff}}
+              state == urgent:
+                string:
+                  text: "{name}"
+                  margin: 8
+                  foreground: 1d1f21ff
+                  deco: {background: {color: cc6666ff}}
+
+  center:
+    - clock:
+        time-format: "%H:%M"
+        date-format: "%a %d %b"
+        content:
+          - string: {text: "{date}  {time}"}
+
+  right:
+    - cpu:
+        poll-interval: 2500
+        content:
+          map:
+            default:
+              string: {text: " {cpu}%"}
+    - mem:
+        poll-interval: 2500
+        content:
+          - string: {text: " {percent_used}%"}
