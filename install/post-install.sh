@@ -20,6 +20,13 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ping -c1 -W3 archlinux.org &>/dev/null || \
   die "No network. Connect first: run 'nmtui' (or 'nmcli device wifi connect ...'), then re-run."
 
+# --- Keyring ----------------------------------------------------------------
+# Refresh before paru pulls AUR build deps — a stale keyring (old ISO) causes
+# "unknown key"/GPGME signature errors mid-build.
+log "Refreshing archlinux-keyring"
+sudo pacman -Sy --noconfirm archlinux-keyring \
+  || die "keyring refresh failed — fix network/mirrors and re-run."
+
 # --- XDG user directories ---------------------------------------------------
 log "Creating XDG user directories (~/Downloads, ~/Documents, ...)"
 xdg-user-dirs-update

@@ -68,6 +68,13 @@ log "Refreshing mirrorlist (reflector)"
 reflector --age 12 --protocol https --sort rate --latest 20 --save /etc/pacman.d/mirrorlist \
   || warn "reflector failed — keeping the ISO's existing mirrorlist."
 
+# --- Keyring ----------------------------------------------------------------
+# A months-old ISO ships a stale keyring; pacstrap then fails signature checks on
+# current packages. Refresh it first (its install hook re-imports the keys).
+log "Refreshing archlinux-keyring"
+pacman -Sy --noconfirm archlinux-keyring \
+  || warn "keyring refresh failed — pacstrap may hit signature errors."
+
 # --- Base system (minimal) --------------------------------------------------
 # Speed up the big download on slow hardware (live ISO now, installed system after).
 sed -i 's/^#\?ParallelDownloads.*/ParallelDownloads = 10/' /etc/pacman.conf

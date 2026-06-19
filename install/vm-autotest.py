@@ -28,7 +28,8 @@ VARS = os.path.join(WORK, "OVMF_VARS.fd")
 SOCK = os.path.join(WORK, "serial.sock")
 SERIAL_LOG = os.path.join(SHARED, "autotest-serial.log")
 
-HOST, USER, PASS = "testbox", "tester", "Testpass-12345"
+HOST, USER = "testbox", "tester"
+ROOT_PASS, USER_PASS = "Rootpass-11111", "Userpass-22222"   # distinct on purpose
 
 OVMF_CANDIDATES = [
     "/usr/share/edk2/x64/OVMF_CODE.4m.fd",
@@ -205,11 +206,11 @@ def install_phase(iso, code, label, kernel, initrd):
 
         # partition -> format -> reflector -> pacstrap (slow) -> chroot starts.
         vm.expect(["Set ROOT password:"], 900)
-        vm.expect(["New password:"], 30);             vm.send(PASS)
-        vm.expect(["Retype new password:"], 30);      vm.send(PASS)
+        vm.expect(["New password:"], 30);             vm.send(ROOT_PASS)
+        vm.expect(["Retype new password:"], 30);      vm.send(ROOT_PASS)
         vm.expect([f"Set {USER} password:"], 60)
-        vm.expect(["New password:"], 30);             vm.send(PASS)
-        vm.expect(["Retype new password:"], 30);      vm.send(PASS)
+        vm.expect(["New password:"], 30);             vm.send(USER_PASS)
+        vm.expect(["Retype new password:"], 30);      vm.send(USER_PASS)
 
         # chroot installs the full package layer here (firefox/rust/base-devel —
         # a big download), then install.sh prints "Done. Now: umount -R /mnt".

@@ -11,3 +11,6 @@ install/vm-test/
 *.swp
 *~
 .DS_Store
+
+# Reference clones, not part of the installer
+samples/
