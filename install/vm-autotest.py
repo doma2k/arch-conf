@@ -216,6 +216,10 @@ def install_phase(iso, code, label, kernel, initrd):
         vm.expect([r"umount -R /mnt"], 1800)
         vm.ready(60)                                   # resync to a shell
 
+        # Assert the repo landed in the user's home so stage-3 works on the metal.
+        vm.run(f"test -f /mnt/home/{USER}/arch-conf/config/sway/config")
+        vm.run(f"test -f /mnt/home/{USER}/arch-conf/install/post-install.sh")
+
         # TEST-ONLY: make the installed system talk on serial so we can see login.
         vm.run(r"sed -i 's#^options .*#& console=ttyS0,115200#' "
                "/mnt/boot/loader/entries/arch.conf")

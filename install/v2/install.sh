@@ -81,13 +81,24 @@ log "fstab"
 genfstab -U /mnt >> /mnt/etc/fstab
 cat /mnt/etc/fstab           # echo it so we can see exactly what was generated
 
+# --- Copy the repo into the new system --------------------------------------
+# Drop scripts + config/ + assets into /root/arch-conf so post-install.sh can run
+# on the metal after reboot and its dotfile symlinks point at a PERSISTENT path.
+# Copy ONLY source paths — never the repo root's multi-GB ISO or vm-test/ disk.
+log "Copying repo into new system"
+SRC="$(cd "$(dirname "$0")/../.." && pwd)"     # repo root (from install/v2)
+DEST=/mnt/root/arch-conf
+install -d "$DEST/install/v2" "$DEST/install/assets"
+cp "$SRC"/install/v2/*.sh         "$DEST/install/v2/"
+cp "$SRC"/install/post-install.sh "$DEST/install/"
+[[ -d "$SRC/config" ]] && cp -r "$SRC/config" "$DEST/"
+cp -r "$SRC"/install/assets/.     "$DEST/install/assets/" 2>/dev/null || true
+
 # --- Hand off to chroot -----------------------------------------------------
 log "Entering chroot"
-install -d /mnt/root/v2
-cp "$(dirname "$0")"/*.sh /mnt/root/v2/
 arch-chroot /mnt /usr/bin/env \
   HOSTNAME="$HOSTNAME" USERNAME="$USERNAME" TIMEZONE="$TIMEZONE" \
   LOCALE="$LOCALE" KEYMAP="$KEYMAP" ROOT_PART="$ROOT_PART" \
-  bash /root/v2/chroot.sh
+  bash /root/arch-conf/install/v2/chroot.sh
 
 log "Done. Now:  umount -R /mnt && reboot   (expect a console login prompt)"

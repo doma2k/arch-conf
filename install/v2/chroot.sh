@@ -39,9 +39,10 @@ visudo -cf /etc/sudoers.d/10-wheel   # validate; aborts on syntax error
 echo "Set ROOT password:";      until passwd; do echo "  try again"; done
 echo "Set $USERNAME password:"; until passwd "$USERNAME"; do echo "  try again"; done
 
-# Repo lives in the user's home so they can run post-install.sh after reboot.
-cp -r /root/v2 "/home/$USERNAME/arch-conf-v2" 2>/dev/null || true
-chown -R "$USERNAME:$USERNAME" "/home/$USERNAME/arch-conf-v2" 2>/dev/null || true
+# Repo lives in the user's home so post-install.sh (stage 3) runs after reboot
+# and its dotfile symlinks resolve to a persistent path (~/arch-conf/config/*).
+cp -r /root/arch-conf "/home/$USERNAME/arch-conf"
+chown -R "$USERNAME:$USERNAME" "/home/$USERNAME/arch-conf"
 
 # --- Packages (official repos) ----------------------------------------------
 # Mirrors README's tool tree. AUR-only bits (Hack Nerd Font, yambar) come later.
