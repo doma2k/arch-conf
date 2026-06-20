@@ -20,12 +20,15 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 ping -c1 -W3 archlinux.org &>/dev/null || \
   die "No network. Connect first: run 'nmtui' (or 'nmcli device wifi connect ...'), then re-run."
 
-# --- Keyring ----------------------------------------------------------------
-# Refresh before paru pulls AUR build deps — a stale keyring (old ISO) causes
-# "unknown key"/GPGME signature errors mid-build.
-log "Refreshing archlinux-keyring"
-sudo pacman -Sy --noconfirm archlinux-keyring \
-  || die "keyring refresh failed — fix network/mirrors and re-run."
+# --- Keyring + full system upgrade ------------------------------------------
+# Two problems this avoids: (1) a stale ISO keyring -> "unknown key"/GPGME errors,
+# and (2) AUR binaries like paru-bin are linked against CURRENT pacman, so on an
+# un-upgraded (ISO-era) system they die with "libalpm.so.NN: cannot open shared
+# object". So refresh keys, then do a FULL upgrade (never `-Sy` alone, which leaves
+# a partial-upgrade state — exactly what breaks libalpm).
+log "Refreshing keyring + full system upgrade (needed before AUR)"
+sudo pacman -Sy --noconfirm archlinux-keyring || die "keyring refresh failed."
+sudo pacman -Su --noconfirm || die "system upgrade failed — fix mirrors and re-run."
 
 # --- XDG user directories ---------------------------------------------------
 log "Creating XDG user directories (~/Downloads, ~/Documents, ...)"
@@ -40,17 +43,20 @@ log "Setting up Rust (stable) via rustup"
 rustup toolchain install stable
 rustup default stable
 
-# --- AUR helper: paru --------------------------------------------------------
-# Use `paru-bin` (a precompiled binary), NOT `paru` (built from source). On this
-# low-RAM machine, compiling paru's Rust is slow and OOM-prone, and worse, makepkg
-# builds in /tmp — a RAM-backed tmpfs (~half of RAM) that the build overflows
-# ("No space left on device"). paru-bin just unpacks a prebuilt binary instead.
-# We also build under $HOME (real disk), not the tmpfs default, to be safe.
+# --- AUR helper: paru (built from source) -----------------------------------
+# We build `paru` from source rather than `paru-bin`. paru-bin is a precompiled
+# binary linked against whatever pacman the packager had; during a pacman soname
+# bump it ends up needing a newer libalpm.so than stable ships and dies with
+# "libalpm.so.NN: cannot open shared object". Building from source links against
+# the INSTALLED libalpm, so it always matches. Costs a Rust compile (rustup set
+# up above); we cap it for the low-RAM E5430 and build under $HOME (real disk),
+# never the default /tmp tmpfs (~half RAM) which the build would overflow.
 if ! command -v paru &>/dev/null; then
-  log "Bootstrapping paru (via paru-bin, no compile)"
+  log "Bootstrapping paru (compiling from source)"
+  export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"   # RAM knob: lower if OOM
   tmp="$(mktemp -d -p "$HOME")"
-  git clone https://aur.archlinux.org/paru-bin.git "$tmp/paru-bin"
-  ( cd "$tmp/paru-bin" && makepkg -si --noconfirm )
+  git clone https://aur.archlinux.org/paru.git "$tmp/paru"
+  ( cd "$tmp/paru" && makepkg -si --noconfirm )
   rm -rf "$tmp"
 fi
 
@@ -70,8 +76,20 @@ if ! command -v yambar &>/dev/null; then
   log "Building yambar (AUR, warnings-as-errors disabled)"
   yb="$(mktemp -d -p "$HOME")"
   git clone https://aur.archlinux.org/yambar.git "$yb/yambar"
-  sed -i -E 's/\b(arch-meson|meson setup)\b/\1 -Dwerror=false/' "$yb/yambar/PKGBUILD"
-  ( cd "$yb/yambar" && makepkg -si --noconfirm )
+  # Inject -Dwerror=false into the meson invocation (yambar's PKGBUILD calls it as
+  # `meson ../$pkgname ...`, old positional style). Matching the line-start `meson`
+  # covers that and the newer `meson setup` form.
+  sed -i -E 's/^([[:space:]]*)meson /\1meson -Dwerror=false /' "$yb/yambar/PKGBUILD"
+  ( cd "$yb/yambar"
+    # yambar's source tarball is PGP-signed; makepkg verifies it, so import the
+    # upstream key(s) the PKGBUILD declares (paru would auto-import, but we build
+    # by hand for the -Dwerror patch). Sourcing the PKGBUILD reads validpgpkeys.
+    mapfile -t _keys < <(. ./PKGBUILD 2>/dev/null; printf '%s\n' "${validpgpkeys[@]}")
+    for k in "${_keys[@]}"; do
+      [[ -n $k ]] && gpg --keyserver keyserver.ubuntu.com --recv-keys "$k" || true
+    done
+    makepkg -si --noconfirm
+  )
   rm -rf "$yb"
 fi
 

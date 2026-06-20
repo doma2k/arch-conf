@@ -235,11 +235,26 @@ def verify_phase(code):
     args = base_qemu(code)   # firmware boots the ESP via the NVRAM entry
     with open(SERIAL_LOG, "a") as logf:
         vm = VM(args, logf)
-        # Success = the installed system reaches a login. greetd takes vt1, but
-        # console=ttyS0 still spawns serial-getty -> "<host> login:" on serial.
+        # Reach the serial login (greetd takes vt1; console=ttyS0 spawns serial-getty).
         vm.expect([f"{HOST} login:"], 240)
+        # Actually LOG IN with the user password — proves the install set the creds
+        # we think it did (a prompt alone doesn't; that let a bad password slip by).
+        vm.send(USER)
+        vm.expect(["Password:"], 30)
+        vm.send(USER_PASS)
+        # Retry the sentinel: if login succeeded the shell (once it finishes starting)
+        # echoes __VERIFIED__; if the password was wrong we sit at "login:" and it
+        # never appears. The loop avoids racing the shell's startup.
+        ok = False
+        for _ in range(15):
+            vm.send('echo __VERI""FIED__')
+            if vm.expect_opt(["__VERIFIED__"], 4) is not None:
+                ok = True
+                break
+        if not ok:
+            die(f"login as {USER} failed — install did not set the expected password")
         vm.kill()
-    print(f"[autotest] phase 2 OK — '{HOST} login:' reached. Installed system boots.")
+    print(f"[autotest] phase 2 OK — logged in as '{USER}'. Install + creds verified.")
 
 
 def main():
