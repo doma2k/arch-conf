@@ -122,6 +122,18 @@ if [[ -f "$REPO_DIR/install/assets/wallpaper.png" ]]; then
   cp "$REPO_DIR/install/assets/wallpaper.png" "$HOME/Pictures/wallpaper.png"
 fi
 
+# --- Transfer: restore Claude + Discord from the SD/USB (if present) ---------
+# Pull just these from a transfer archive (made by install/sd-transfer.sh) so the
+# new machine feels like home. Full restore (firefox/darkfi/logos/etc.) is:
+#   install/sd-transfer.sh restore <card-mountpoint>
+xfer=$(ls /run/media/"$USER"/*/arch-conf-boot/transfer.tar.zst \
+          /media/"$USER"/*/arch-conf-boot/transfer.tar.zst 2>/dev/null | head -1 || true)
+if [[ -n $xfer ]]; then
+  log "Restoring Claude + Discord from $xfer"
+  tar --zstd -C "$HOME" -xpf "$xfer" .claude .claude.json .config/discord 2>/dev/null || \
+    log "  (some items not in the archive — skipped)"
+fi
+
 # Neovim runs on built-in defaults for now. kickstart.nvim is the intended setup
 # (see README) but is deferred along with the other configs.
 

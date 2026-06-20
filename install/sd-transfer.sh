@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+#
+# System-transfer helper around a removable medium (SD/USB). Two jobs:
+#
+#   sd-transfer.sh backup  <medium>   # on the CURRENT system: stash keys/configs/
+#                                      # data + a live-ISO bootstrap onto the card
+#   sd-transfer.sh restore <medium>   # on the NEW system: put that data back
+#
+# The card then doubles as the install trigger: boot the Arch USB, mount this card,
+# run  arch-conf-boot/bootstrap.sh  — it sets up the ssh key, clones arch-conf, and
+# starts the installer. (Toolchains/caches are excluded — they regenerate.)
+#
+# SECURITY: the archive holds ssh + gpg keys and darkfi/logos wallets in the CLEAR
+# on an exFAT card. Keep the card safe; encrypt it (zuluCrypt/gpg) if it travels.
+#
+set -euo pipefail
+
+# What travels. Relative to $HOME; missing paths are skipped. Trim to taste.
+ITEMS=(
+  .ssh .gnupg                                   # keys: ssh + gpg
+  .bashrc .bash_profile .profile                # shell
+  .gitconfig .config/git                        # git identity/config
+  .claude .claude.json                          # Claude
+  .mozilla                                      # Firefox profile
+  .config/discord .config/halloy                # apps
+  .config/darkfi .local/share/darkfi            # darkfi (+ wallet)
+  .config/Logos .logos-blockchain-circuits      # logos
+  Obsidian                                      # notes (incl. logos vault)
+)
+
+# Configs the install auto-restores (subset of the archive) — see post-install.sh.
+AUTO_RESTORE=(.claude .claude.json .config/discord)
+
+BOOT_DIR="arch-conf-boot"
+ARCHIVE_REL="$BOOT_DIR/transfer.tar.zst"
+REPO_SSH="git@github.com:doma2k/arch-conf.git"
+
+log() { printf '\n\033[1;32m==>\033[0m %s\n' "$*"; }
+die() { printf '\n\033[1;31m==>\033[0m %s\n' "$*" >&2; exit 1; }
+
+cmd="${1:-}"; dest="${2:-}"
+[[ $EUID -ne 0 ]] || die "run as your normal user, not root."
+[[ -n $dest ]] || die "usage: $0 {backup|restore} <medium-path>"
+
+case "$cmd" in
+backup)
+  [[ -d $dest ]] || die "not a directory (is the card mounted?): $dest"
+  install -d "$dest/$BOOT_DIR"
+
+  present=()
+  for i in "${ITEMS[@]}"; do [[ -e "$HOME/$i" ]] && present+=("$i"); done
+  [[ ${#present[@]} -gt 0 ]] || die "nothing to back up."
+  log "Archiving ${#present[@]} items -> $dest/$ARCHIVE_REL"
+  printf '   - %s\n' "${present[@]}"
+  tar --zstd -C "$HOME" -cpf "$dest/$ARCHIVE_REL" "${present[@]}"
+
+  # ssh key also dropped plainly so bootstrap.sh can read it before the archive exists.
+  install -d -m 700 "$dest/$BOOT_DIR/ssh"
+  cp "$HOME/.ssh/id_ed25519"     "$dest/$BOOT_DIR/ssh/" 2>/dev/null || die "no ~/.ssh/id_ed25519"
+  cp "$HOME/.ssh/id_ed25519.pub" "$dest/$BOOT_DIR/ssh/" 2>/dev/null || true
+
+  cat > "$dest/$BOOT_DIR/bootstrap.sh" <<BS
+#!/bin/bash
+# Run from the Arch live ISO (after networking is up). Sets up the ssh key, clones
+# arch-conf, and launches the installer.
+set -e
+HERE="\$(cd "\$(dirname "\$0")" && pwd)"
+install -d -m 700 ~/.ssh
+cp "\$HERE/ssh/id_ed25519" ~/.ssh/ && chmod 600 ~/.ssh/id_ed25519
+cp "\$HERE/ssh/id_ed25519.pub" ~/.ssh/ 2>/dev/null || true
+ssh -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 | grep -i 'successfully\|hi ' || true
+git clone $REPO_SSH ~/arch-conf
+echo; echo "Repo at ~/arch-conf — starting installer."
+exec bash ~/arch-conf/install/v2/install.sh
+BS
+  chmod +x "$dest/$BOOT_DIR/bootstrap.sh"
+  sync
+  log "Done. On the new machine: boot the Arch USB, then:"
+  echo "   mount the card, and run:  <card>/$BOOT_DIR/bootstrap.sh"
+  ;;
+
+restore)
+  [[ -f "$dest/$ARCHIVE_REL" ]] || die "no archive at $dest/$ARCHIVE_REL"
+  log "Restoring everything from $dest/$ARCHIVE_REL into $HOME"
+  tar --zstd -C "$HOME" -xpf "$dest/$ARCHIVE_REL"
+  chmod 700 "$HOME/.ssh" 2>/dev/null || true
+  chmod 600 "$HOME/.ssh/id_ed25519" 2>/dev/null || true
+  log "Restored. Re-login (or restart the apps) to pick up the configs."
+  ;;
+
+*) die "usage: $0 {backup|restore} <medium-path>" ;;
+esac
