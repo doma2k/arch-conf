@@ -130,10 +130,15 @@ xfer=$(ls /run/media/"$USER"/*/arch-conf-boot/transfer.tar.zst \
           /media/"$USER"/*/arch-conf-boot/transfer.tar.zst \
           /mnt/*/arch-conf-boot/transfer.tar.zst 2>/dev/null | head -1 || true)
 if [[ -n $xfer ]]; then
-  log "Restoring Claude + Discord + Halloy + Firefox from $xfer"
+  log "Restoring ssh key + git identity + Claude/Discord/Halloy/Firefox from $xfer"
   tar --zstd -C "$HOME" -xpf "$xfer" \
+    .ssh .gitconfig .config/git \
     .claude .claude.json .config/discord .config/halloy .config/mozilla 2>/dev/null || \
     log "  (some items not in the archive — skipped)"
+  # exFAT loses Unix modes; ssh refuses keys that aren't tight. Fix them so you
+  # can push directly (key + identity now in place).
+  chmod 700 "$HOME/.ssh" 2>/dev/null || true
+  chmod 600 "$HOME/.ssh/id_ed25519" 2>/dev/null || true
   # The backed-up Firefox profile lives in ~/.config/mozilla; stock Firefox reads
   # ~/.mozilla. Bridge them so the restored profile (bookmarks/logins/sessions) is
   # picked up. Skip if ~/.mozilla already exists.

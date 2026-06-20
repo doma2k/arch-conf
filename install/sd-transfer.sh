@@ -22,6 +22,7 @@ set -euo pipefail
 # chat data, ~800M) and ~/.logos-blockchain-circuits (public zk keys, regenerable).
 ITEMS=(
   .ssh .gnupg                  # essential keys (ssh + gpg)
+  .gitconfig .config/git       # git identity (so you can commit/push on the new box)
   .claude .claude.json         # Claude
   .config/discord              # Discord
   .config/halloy               # Halloy
@@ -32,7 +33,9 @@ ITEMS=(
 )
 
 # Configs the install auto-restores (subset of the archive) — see post-install.sh.
-AUTO_RESTORE=(.claude .claude.json .config/discord .config/halloy .config/mozilla)
+# Includes ssh key + git identity so you can push directly after post-install.
+AUTO_RESTORE=(.ssh .gitconfig .config/git .claude .claude.json
+              .config/discord .config/halloy .config/mozilla)
 
 BOOT_DIR="arch-conf-boot"
 ARCHIVE_REL="$BOOT_DIR/transfer.tar.zst"
