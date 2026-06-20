@@ -10,22 +10,23 @@
 # run  arch-conf-boot/bootstrap.sh  — it sets up the ssh key, clones arch-conf, and
 # starts the installer. (Toolchains/caches are excluded — they regenerate.)
 #
-# SECURITY: the archive holds ssh + gpg keys and darkfi/logos wallets in the CLEAR
-# on an exFAT card. Keep the card safe; encrypt it (zuluCrypt/gpg) if it travels.
+# SECURITY: the archive holds ssh + gpg keys (and any wallet dirs you add) in the
+# CLEAR on an exFAT card. Keep the card safe; encrypt it (zuluCrypt/gpg) if it travels.
 #
 set -euo pipefail
 
-# What travels. Relative to $HOME; missing paths are skipped. Trim to taste.
+# What travels. Relative to $HOME; missing paths are skipped. Deliberately minimal:
+# essential keys + a few app profiles. System/shell/git config is NOT carried —
+# the new machine is configured fresh by this repo. Add lines if you want more.
+#   darkfi/logos wallets live in ~/.config/darkfi ~/.local/share/darkfi ~/.config/Logos
+#   ~/.logos-blockchain-circuits — add them here if not backed up elsewhere (they're
+#   crypto keys: irreversible if lost).
 ITEMS=(
-  .ssh .gnupg                                   # keys: ssh + gpg
-  .bashrc .bash_profile .profile                # shell
-  .gitconfig .config/git                        # git identity/config
-  .claude .claude.json                          # Claude
-  .mozilla                                      # Firefox profile
-  .config/discord .config/halloy                # apps
-  .config/darkfi .local/share/darkfi            # darkfi (+ wallet)
-  .config/Logos .logos-blockchain-circuits      # logos
-  Obsidian                                      # notes (incl. logos vault)
+  .ssh .gnupg                  # essential keys (ssh + gpg)
+  .claude .claude.json         # Claude
+  .config/discord              # Discord
+  .config/halloy               # Halloy
+  .config/mozilla              # Firefox profile (this system uses XDG path, not ~/.mozilla)
 )
 
 # Configs the install auto-restores (subset of the archive) — see post-install.sh.
