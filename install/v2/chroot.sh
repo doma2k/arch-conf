@@ -88,6 +88,14 @@ cat > /etc/systemd/zram-generator.conf <<'EOF'
 zram-size = ram / 2
 compression-algorithm = zstd
 EOF
+# Tune the VM for zram (fast, compressed): swap eagerly instead of reclaiming page
+# cache, and disable readahead (Arch wiki zram recommendations).
+cat > /etc/sysctl.d/99-zram.conf <<'EOF'
+vm.swappiness = 180
+vm.watermark_boost_factor = 0
+vm.watermark_scale_factor = 125
+vm.page-cluster = 0
+EOF
 
 # --- initramfs (default hooks — NO encrypt in v2) ---------------------------
 log "mkinitcpio"
@@ -150,12 +158,14 @@ systemctl enable ufw.service
 systemctl enable systemd-timesyncd.service   # keep clock synced (TLS/git/portals)
 systemctl enable fstrim.timer                 # periodic SSD TRIM
 
-# Firewall: default-deny incoming. We only WRITE the policy here (no `ufw enable`,
-# which loads rules into the live kernel and fails in a chroot); ufw.service
-# applies it on first boot.
-log "Configuring ufw default policy (deny incoming)"
+# Firewall: default-deny incoming. We WRITE the policy here but can't run
+# `ufw enable` in a chroot (it loads rules into the live kernel and fails). Instead
+# flip ENABLED=yes directly — otherwise ufw.service's init is a no-op on boot and
+# the firewall silently stays OFF. ufw.service then enforces on first boot.
+log "Configuring ufw (default deny incoming, enabled)"
 ufw default deny incoming
 ufw default allow outgoing
+sed -i 's/^ENABLED=no/ENABLED=yes/' /etc/ufw/ufw.conf
 # PipeWire/WirePlumber are socket-activated per-user (enabled in post-install).
 
 # --- greetd: launch Sway via tuigreet ---------------------------------------

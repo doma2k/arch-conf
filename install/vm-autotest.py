@@ -253,8 +253,12 @@ def verify_phase(code):
                 break
         if not ok:
             die(f"login as {USER} failed — install did not set the expected password")
+        # Config landed AND applied at boot (all readable as the user, no sudo).
+        vm.run("grep -qx 180 /proc/sys/vm/swappiness")       # zram sysctl tuning
+        vm.run("swapon --show | grep -q zram")               # zram swap is active
+        vm.run("grep -q '^ENABLED=yes' /etc/ufw/ufw.conf")   # ufw actually enabled
         vm.kill()
-    print(f"[autotest] phase 2 OK — logged in as '{USER}'. Install + creds verified.")
+    print(f"[autotest] phase 2 OK — login + zram/ufw config verified.")
 
 
 def main():
