@@ -367,7 +367,10 @@ Install from the live ISO. Stages 1–2 build a confirmed-booting **minimal** ba
 **Usage:**
 ```sh
 # From the Arch live ISO, after connecting to network (iwctl):
-git clone <this-repo> arch-conf && cd arch-conf
+# Repo is PRIVATE — HTTPS clone prompts for a GitHub username + a Personal Access
+# Token (classic, repo scope) as the password. (Or copy your ssh key into the live
+# env and use git@github.com:doma2k/arch-conf.git.)
+git clone https://github.com/doma2k/arch-conf.git && cd arch-conf
 bash install/v2/install.sh   # prompts per-machine; DESTRUCTIVE — wipes disk
 umount -R /mnt && reboot
 # After reboot, log in, connect to network, then run stage 3:
