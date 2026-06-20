@@ -87,8 +87,14 @@ backup)
 set -e
 HERE="\$(cd "\$(dirname "\$0")" && pwd)"
 install -d -m 700 ~/.ssh
-cp "\$HERE/ssh/id_ed25519" ~/.ssh/ && chmod 600 ~/.ssh/id_ed25519
-cp "\$HERE/ssh/id_ed25519.pub" ~/.ssh/ 2>/dev/null || true
+if [ -f "\$HERE/ssh/id_ed25519" ]; then          # plain key dropped beside bootstrap
+  cp "\$HERE/ssh/id_ed25519"     ~/.ssh/
+  cp "\$HERE/ssh/id_ed25519.pub" ~/.ssh/ 2>/dev/null || true
+else                                             # old card: pull key from the archive
+  tar --zstd -C ~ -xpf "\$HERE/transfer.tar.zst" .ssh/id_ed25519 .ssh/id_ed25519.pub 2>/dev/null \
+    || { echo "no ssh key on card (neither ssh/ nor in transfer.tar.zst)"; exit 1; }
+fi
+chmod 600 ~/.ssh/id_ed25519
 ssh -o StrictHostKeyChecking=accept-new -T git@github.com 2>&1 | grep -i 'successfully\|hi ' || true
 git clone $REPO_SSH ~/arch-conf
 echo; echo "Repo at ~/arch-conf — starting installer."
@@ -100,6 +106,8 @@ BS
 arch-conf — install instructions
 ================================
 You need: this SD card + the Arch ISO USB stick.
+Flow: steps 1-4 give a booting BASE system; step 5 finishes the full desktop.
+(There's a reboot in the middle — the desktop can't be set up from the USB.)
 
 1. Boot the target from the USB (UEFI mode). Wait for the root@archiso prompt.
 
@@ -115,7 +123,8 @@ You need: this SD card + the Arch ISO USB stick.
      mkdir -p /mnt/sd
      mount /dev/mmcblk0p1 /mnt/sd
      /mnt/sd/arch-conf-boot/bootstrap.sh
-   (sets up the ssh key -> you'll type its passphrase -> clones the repo ->
+   (finds the ssh key on the card -- from ssh/ or, on older cards, out of
+    transfer.tar.zst -> you'll type its passphrase -> clones the repo ->
     starts the installer; it prompts for hostname/user/disk[DESTRUCTIVE]/passwords)
 
 4. When it says done:
@@ -128,6 +137,7 @@ You need: this SD card + the Arch ISO USB stick.
 
    Full data restore (darkfi wallet, gpg, ssh, ...):
      ~/arch-conf/install/sd-transfer.sh restore /mnt/sd
+   (prompts for the ssh/gpg passphrase again as it unpacks the keys)
 
 Keep this card safe — it holds your ssh/gpg keys and darkfi wallet.
 TXT
