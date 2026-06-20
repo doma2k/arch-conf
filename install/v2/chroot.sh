@@ -55,7 +55,7 @@ pacman -S --noconfirm --needed \
   `# zram swap (low-RAM machine)` \
   zram-generator \
   `# Wayland / Sway desktop (yambar is AUR-only — post-install)` \
-  sway swaybg swaylock swayidle foot fuzzel mako \
+  sway swaybg swaylock swayidle foot fuzzel mako libnotify \
   `# Login` \
   greetd greetd-tuigreet \
   `# Audio (PipeWire)` \
