@@ -32,7 +32,7 @@ ITEMS=(
 )
 
 # Configs the install auto-restores (subset of the archive) — see post-install.sh.
-AUTO_RESTORE=(.claude .claude.json .config/discord .config/halloy)
+AUTO_RESTORE=(.claude .claude.json .config/discord .config/halloy .config/mozilla)
 
 BOOT_DIR="arch-conf-boot"
 ARCHIVE_REL="$BOOT_DIR/transfer.tar.zst"
@@ -77,9 +77,45 @@ echo; echo "Repo at ~/arch-conf — starting installer."
 exec bash ~/arch-conf/install/v2/install.sh
 BS
   chmod +x "$dest/$BOOT_DIR/bootstrap.sh"
+
+  cat > "$dest/$BOOT_DIR/INSTALL.txt" <<'TXT'
+arch-conf — install instructions
+================================
+You need: this SD card + the Arch ISO USB stick.
+
+1. Boot the target from the USB (UEFI mode). Wait for the root@archiso prompt.
+
+2. Get online:
+     wired  -> usually automatic
+     wifi   -> iwctl
+                 station wlan0 connect <SSID>
+                 exit
+   verify: ping -c1 archlinux.org
+
+3. Mount THIS card and run the bootstrap:
+     lsblk                      # find the card's partition, e.g. /dev/mmcblk0p1
+     mkdir -p /mnt/sd
+     mount /dev/mmcblk0p1 /mnt/sd
+     /mnt/sd/arch-conf-boot/bootstrap.sh
+   (sets up the ssh key -> you'll type its passphrase -> clones the repo ->
+    starts the installer; it prompts for hostname/user/disk[DESTRUCTIVE]/passwords)
+
+4. When it says done:
+     umount -R /mnt && reboot   (pull the USB so it boots from disk)
+
+5. After reboot: log in, get online (nmtui), then:
+     mkdir -p /mnt/sd && mount /dev/mmcblk0p1 /mnt/sd   # card again
+     ~/arch-conf/install/post-install.sh
+   (AUR + dotfiles; auto-restores Claude/Discord/Halloy/Firefox from the card)
+
+   Full data restore (darkfi wallet, gpg, ssh, ...):
+     ~/arch-conf/install/sd-transfer.sh restore /mnt/sd
+
+Keep this card safe — it holds your ssh/gpg keys and darkfi wallet.
+TXT
   sync
-  log "Done. On the new machine: boot the Arch USB, then:"
-  echo "   mount the card, and run:  <card>/$BOOT_DIR/bootstrap.sh"
+  log "Done. Card ready. Instructions written to $BOOT_DIR/INSTALL.txt"
+  echo "   On the target: boot the Arch USB, mount the card, run $BOOT_DIR/bootstrap.sh"
   ;;
 
 restore)

@@ -127,15 +127,23 @@ fi
 # new machine feels like home. Full restore (firefox/darkfi/logos/etc.) is:
 #   install/sd-transfer.sh restore <card-mountpoint>
 xfer=$(ls /run/media/"$USER"/*/arch-conf-boot/transfer.tar.zst \
-          /media/"$USER"/*/arch-conf-boot/transfer.tar.zst 2>/dev/null | head -1 || true)
+          /media/"$USER"/*/arch-conf-boot/transfer.tar.zst \
+          /mnt/*/arch-conf-boot/transfer.tar.zst 2>/dev/null | head -1 || true)
 if [[ -n $xfer ]]; then
-  log "Restoring Claude + Discord + Halloy from $xfer"
+  log "Restoring Claude + Discord + Halloy + Firefox from $xfer"
   tar --zstd -C "$HOME" -xpf "$xfer" \
-    .claude .claude.json .config/discord .config/halloy 2>/dev/null || \
+    .claude .claude.json .config/discord .config/halloy .config/mozilla 2>/dev/null || \
     log "  (some items not in the archive — skipped)"
+  # The backed-up Firefox profile lives in ~/.config/mozilla; stock Firefox reads
+  # ~/.mozilla. Bridge them so the restored profile (bookmarks/logins/sessions) is
+  # picked up. Skip if ~/.mozilla already exists.
+  if [[ -d "$HOME/.config/mozilla" && ! -e "$HOME/.mozilla" ]]; then
+    ln -sfn "$HOME/.config/mozilla" "$HOME/.mozilla"
+    log "Firefox profile bridged: ~/.mozilla -> ~/.config/mozilla"
+  fi
 fi
 
-# Neovim runs on built-in defaults for now. kickstart.nvim is the intended setup
-# (see README) but is deferred along with the other configs.
+# Neovim uses the lean config/nvim/init.lua (symlinked above): built-in LSP for
+# clangd + rust-analyzer, no plugin manager. Swap in kickstart.nvim if wanted.
 
 log "Stage 3 complete. Log out/in (or reboot) to start Sway via greetd."

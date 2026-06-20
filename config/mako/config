@@ -1,0 +1,22 @@
+# mako notifications — deployed by post-install.sh as ~/.config/mako/config.
+# Tomorrow-Night palette to match foot/yambar; renders the OSD progress bar
+# (volume/brightness) sent by config/sway/scripts/osd.sh.
+
+font=Hack Nerd Font 10
+background-color=#1d1f21f0
+text-color=#c5c8c6
+border-color=#81a2be
+border-size=2
+border-radius=4
+padding=8
+margin=8
+default-timeout=5000
+anchor=top-right
+max-visible=5
+
+# progress bar (volume/brightness OSD)
+progress-color=over #373b41
+
+[urgency=high]
+border-color=#cc6666
+default-timeout=0
