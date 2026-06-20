@@ -32,7 +32,7 @@ ITEMS=(
 )
 
 # Configs the install auto-restores (subset of the archive) — see post-install.sh.
-AUTO_RESTORE=(.claude .claude.json .config/discord)
+AUTO_RESTORE=(.claude .claude.json .config/discord .config/halloy)
 
 BOOT_DIR="arch-conf-boot"
 ARCHIVE_REL="$BOOT_DIR/transfer.tar.zst"

@@ -129,8 +129,9 @@ fi
 xfer=$(ls /run/media/"$USER"/*/arch-conf-boot/transfer.tar.zst \
           /media/"$USER"/*/arch-conf-boot/transfer.tar.zst 2>/dev/null | head -1 || true)
 if [[ -n $xfer ]]; then
-  log "Restoring Claude + Discord from $xfer"
-  tar --zstd -C "$HOME" -xpf "$xfer" .claude .claude.json .config/discord 2>/dev/null || \
+  log "Restoring Claude + Discord + Halloy from $xfer"
+  tar --zstd -C "$HOME" -xpf "$xfer" \
+    .claude .claude.json .config/discord .config/halloy 2>/dev/null || \
     log "  (some items not in the archive — skipped)"
 fi
 
