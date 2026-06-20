@@ -32,6 +32,20 @@ ITEMS=(
   .config/Logos                # logos config (no on-disk wallet found)
 )
 
+# Regenerable junk inside the items above — caches and the auto-updated Discord
+# electron binaries (~1G, redownloaded on launch). Cuts the archive from ~1.7G
+# to ~80M. Login tokens / settings live elsewhere and are kept.
+EXCLUDES=(
+  '.config/discord/app-*'          # electron app binaries (~1G)
+  '.config/discord/Cache'
+  '.config/discord/logs'
+  '.config/discord/download'
+  '*/Code Cache' '*/GPUCache' '*/Dawn*Cache' '*/Cache_Data'
+  '.config/mozilla/firefox/*/storage/default'   # site IndexedDB (chess.com, ...)
+  '.config/mozilla/firefox/*/storage/permanent' # browser-internal idb
+  '.config/mozilla/firefox/*/cache2'
+)
+
 # Configs the install auto-restores (subset of the archive) — see post-install.sh.
 # Includes ssh key + git identity so you can push directly after post-install.
 AUTO_RESTORE=(.ssh .gitconfig .config/git .claude .claude.json
@@ -58,7 +72,8 @@ backup)
   [[ ${#present[@]} -gt 0 ]] || die "nothing to back up."
   log "Archiving ${#present[@]} items -> $dest/$ARCHIVE_REL"
   printf '   - %s\n' "${present[@]}"
-  tar --zstd -C "$HOME" -cpf "$dest/$ARCHIVE_REL" "${present[@]}"
+  ex=(); for e in "${EXCLUDES[@]}"; do ex+=(--exclude="$e"); done
+  tar --zstd "${ex[@]}" -C "$HOME" -cpf "$dest/$ARCHIVE_REL" "${present[@]}"
 
   # ssh key also dropped plainly so bootstrap.sh can read it before the archive exists.
   install -d -m 700 "$dest/$BOOT_DIR/ssh"
