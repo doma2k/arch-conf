@@ -16,17 +16,19 @@
 set -euo pipefail
 
 # What travels. Relative to $HOME; missing paths are skipped. Deliberately minimal:
-# essential keys + a few app profiles. System/shell/git config is NOT carried —
-# the new machine is configured fresh by this repo. Add lines if you want more.
-#   darkfi/logos wallets live in ~/.config/darkfi ~/.local/share/darkfi ~/.config/Logos
-#   ~/.logos-blockchain-circuits — add them here if not backed up elsewhere (they're
-#   crypto keys: irreversible if lost).
+# essential keys + a few app profiles + crypto wallets. General system/shell/git
+# config is NOT carried — the new machine is configured fresh by this repo.
+# Excluded on purpose: ~/.local/share/darkfi/{darkfid,darkirc*} (regenerable node/
+# chat data, ~800M) and ~/.logos-blockchain-circuits (public zk keys, regenerable).
 ITEMS=(
   .ssh .gnupg                  # essential keys (ssh + gpg)
   .claude .claude.json         # Claude
   .config/discord              # Discord
   .config/halloy               # Halloy
   .config/mozilla              # Firefox profile (this system uses XDG path, not ~/.mozilla)
+  .config/darkfi               # darkfi config (+ darkirc identity key)
+  .local/share/darkfi/drk      # darkfi WALLET (crypto — irreplaceable)
+  .config/Logos                # logos config (no on-disk wallet found)
 )
 
 # Configs the install auto-restores (subset of the archive) — see post-install.sh.
